@@ -14,41 +14,45 @@ export const AIService = {
   ): Insight[] => {
     const insights: Insight[] = [];
 
-    // Difficultés par matière
+    // Difficultés par matière (standard Niger: < 5/10 est critique)
     subjects.forEach((subject) => {
       const avg = report.subjectAverages[subject.id];
-      if (avg !== undefined && avg < 10) {
+      if (avg !== undefined && avg < 5) {
         insights.push({
           type: "warning",
-          message: `Difficultés en ${subject.name} (${avg.toFixed(
-            1
-          )}/20). Soutien recommandé.`,
+          message: `Déficit critique en ${subject.name} (${avg.toFixed(1)}/10). Un renforcement pédagogique est urgent.`,
+          subjectId: subject.id,
+        });
+      } else if (avg !== undefined && avg >= 8) {
+        insights.push({
+          type: "success",
+          message: `Excellente maîtrise en ${subject.name}.`,
           subjectId: subject.id,
         });
       }
     });
 
-    // Excellence générale
-    if (report.generalAverage >= 16) {
+    // Excellence générale (standard Niger: >= 8/10 est excellent)
+    if (report.generalAverage >= 8) {
       insights.push({
         type: "success",
-        message: "Excellent travail ! Continue ainsi.",
+        message: "Élève exemplaire. Félicitations du conseil des maîtres recommandées.",
       });
     }
 
-    // Risque de redoublement
-    if (report.generalAverage < 10) {
+    // Risque de redoublement / non-passage
+    if (report.generalAverage < 5) {
       insights.push({
         type: "warning",
-        message: "Moyenne générale insuffisante. Risque de redoublement.",
+        message: "Moyenne globale insuffisante. Risque élevé de non-passage au niveau supérieur.",
       });
     }
 
-    // Info neutre
-    if (report.generalAverage >= 10 && report.generalAverage < 12) {
+    // Progrès possibles
+    if (report.generalAverage >= 5 && report.generalAverage < 6.5) {
       insights.push({
         type: "info",
-        message: "Résultats moyens. Une légère amélioration est possible.",
+        message: "Passable. Des efforts supplémentaires sont nécessaires pour consolider les acquis.",
       });
     }
 

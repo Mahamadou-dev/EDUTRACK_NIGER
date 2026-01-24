@@ -1,147 +1,112 @@
-// @ts-ignore
-import { printToFileAsync } from 'expo-print';
-import { shareAsync } from 'expo-sharing';
-import { StudentReport } from './GradeCalculator';
-import { Student, Subject, Class } from '../db/schema';
-
-// Template HTML pour le bulletin
-const HTML_TEMPLATE = `
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bulletin de Notes</title>
-    <style>
-        body { font-family: 'Helvetica', sans-serif; padding: 20px; }
-        .header { text-align: center; margin-bottom: 20px; text-transform: uppercase; font-weight: bold; }
-        .school-info { text-align: center; font-size: 18px; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-        .student-info td { padding: 5px; }
-        table.grades { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-        table.grades th, table.grades td { border: 1px solid #000; padding: 8px; text-align: center; }
-        table.grades th { background-color: #f0f0f0; }
-        table.grades td.subject { text-align: left; font-weight: bold; }
-        .footer { margin-top: 40px; display: flex; justify-content: space-between; }
-        .signature { width: 40%; text-align: center; border-top: 1px solid #000; padding-top: 10px; }
-        .summary { margin-top: 20px; border: 1px solid #000; padding: 10px; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        RÉPUBLIQUE DU NIGER<br>
-        MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES
-    </div>
-    <div class="school-info">
-        {{SCHOOL_NAME}}
-    </div>
-    <div class="title" style="text-align: center; font-size: 20px; font-weight: bold; margin-bottom: 20px; text-decoration: underline;">
-        BULLETIN DE NOTES - {{TRIMESTER}} TRIMESTRE
-    </div>
-    <table class="student-info">
-        <tr>
-            <td><strong>Nom & Prénom:</strong> {{STUDENT_NAME}}</td>
-            <td><strong>Classe:</strong> {{CLASS_NAME}}</td>
-        </tr>
-        <tr>
-            <td><strong>Matricule:</strong> {{STUDENT_ID}}</td>
-            <td><strong>Année Scolaire:</strong> {{YEAR}}</td>
-        </tr>
-    </table>
-    <table class="grades">
-        <thead>
-            <tr>
-                <th>Matière</th>
-                <th>Moyenne</th>
-                <th>Coef.</th>
-                <th>Points</th>
-                <th>Appréciation</th>
-            </tr>
-        </thead>
-        <tbody>
-            {{ROWS}}
-        </tbody>
-        <tfoot>
-            <tr style="font-weight: bold; background-color: #e0e0e0;">
-                <td style="text-align: right;">TOTAL</td>
-                <td>{{GENERAL_AVERAGE}} / 20</td>
-                <td>{{TOTAL_COEFF}}</td>
-                <td>{{TOTAL_POINTS}}</td>
-                <td>{{RANK_TEXT}}</td>
-            </tr>
-        </tfoot>
-    </table>
-    <div class="summary">
-        <strong>Moyenne Générale:</strong> {{GENERAL_AVERAGE}} / 20<br>
-        <strong>Rang:</strong> {{RANK}}<br>
-        <strong>Décision du Conseil:</strong> {{DECISION}}
-    </div>
-    <div class="footer">
-        <div class="signature">Le Professeur Principal</div>
-        <div class="signature">Le Directeur / Proviseur</div>
-    </div>
-</body>
-</html>
-`;
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { Student, Subject, Grade } from '../db/schema';
+import { GradeCalculator, StudentReport } from './GradeCalculator';
 
 export const PDFGenerator = {
-    generateReportCard: async (
+    generateStudentReport: async (
         student: Student,
-        cls: Class,
         report: StudentReport,
-        subjects: Subject[],
-        trimester: number
+        schoolName: string,
+        teacherName: string
     ) => {
+        const html = `
+      <html>
+        <head>
+          <style>
+            body { font-family: 'Helvetica', sans-serif; padding: 40px; color: #1e293b; }
+            .header { text-align: center; margin-bottom: 40px; border-bottom: 4px solid #4f46e5; padding-bottom: 20px; }
+            .republique { font-size: 12px; font-weight: 900; letter-spacing: 2px; color: #f97316; margin-bottom: 5px; }
+            .title { font-size: 28px; font-weight: 900; margin: 10px 0; }
+            .info-section { display: flex; justify-content: space-between; margin-bottom: 40px; }
+            .info-box { font-size: 14px; }
+            .label { color: #64748b; font-weight: bold; font-size: 10px; text-transform: uppercase; }
+            .value { font-size: 16px; font-weight: 900; }
+            
+            table { width: 100%; border-collapse: collapse; margin-bottom: 40px; }
+            th { background: #f8fafc; text-align: left; padding: 12px; border-bottom: 2px solid #e2e8f0; font-size: 12px; text-transform: uppercase; }
+            td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+            .avg-col { font-weight: 900; color: #4f46e5; }
+            
+            .summary { background: #4f46e5; color: white; padding: 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; }
+            .summary-title { font-weight: 900; font-size: 18px; }
+            .summary-value { font-size: 32px; font-weight: 900; }
+            
+            .footer { margin-top: 60px; display: flex; justify-content: space-between; }
+            .signature { border-top: 1px solid #e2e8f0; width: 200px; text-align: center; padding-top: 10px; font-size: 12px; color: #64748b; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div class="republique">RÉPUBLIQUE DU NIGER</div>
+            <div class="label">Ministère de l'Éducation Nationale</div>
+            <div class="title">BULLETIN DE NOTES</div>
+            <div class="value">Trimestre ${report.trimester}</div>
+          </div>
 
-        let rows = '';
-        let totalPoints = 0;
-        let totalCoeff = 0;
+          <div class="info-section">
+            <div class="info-box">
+              <div class="label">Établissement</div>
+              <div class="value">${schoolName}</div>
+              <div class="label" style="margin-top:10px">Enseignant</div>
+              <div class="value">${teacherName}</div>
+            </div>
+            <div class="info-box" style="text-align:right">
+              <div class="label">Nom de l'Élève</div>
+              <div class="value">${student.name}</div>
+              <div class="label" style="margin-top:10px">ID Matricule</div>
+              <div class="value">#${student.id}</div>
+            </div>
+          </div>
 
-        subjects.forEach((subject) => {
-            const avg = report.subjectAverages[subject.id] || 0;
-            const points = avg * subject.coefficient;
-
-            totalPoints += points;
-            totalCoeff += subject.coefficient;
-
-            let appreciation = '';
-            if (avg < 10) appreciation = 'Insuffisant';
-            else if (avg < 12) appreciation = 'Passable';
-            else if (avg < 14) appreciation = 'Assez Bien';
-            else if (avg < 16) appreciation = 'Bien';
-            else appreciation = 'Très Bien';
-
-            rows += `
+          <table>
+            <thead>
+              <tr>
+                <th>Discipline</th>
+                <th>Coeff.</th>
+                <th>Moyenne</th>
+                <th style="text-align:right">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${report.details
+                .map(
+                    (d) => `
                 <tr>
-                    <td class="subject">${subject.name}</td>
-                    <td>${avg.toFixed(2)}</td>
-                    <td>${subject.coefficient}</td>
-                    <td>${points.toFixed(2)}</td>
-                    <td>${appreciation}</td>
+                  <td><b>${d.subjectName}</b></td>
+                  <td>${d.coefficient}</td>
+                  <td class="avg-col">${d.average.toFixed(2)} / 10</td>
+                  <td style="text-align:right">${d.totalPoints.toFixed(2)} / ${d.maxPoints}</td>
                 </tr>
-            `;
-        });
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
 
-        let html = HTML_TEMPLATE
-            .replace('{{SCHOOL_NAME}}', 'C.E.S EXCELLENCE NIAMEY')
-            .replace('{{TRIMESTER}}', String(trimester))
-            .replace('{{STUDENT_NAME}}', student.name)
-            .replace('{{CLASS_NAME}}', cls.name)
-            .replace('{{STUDENT_ID}}', String(student.id))
-            .replace('{{YEAR}}', cls.year)
-            .replace('{{ROWS}}', rows)
-            .replace('{{GENERAL_AVERAGE}}', report.generalAverage.toFixed(2))
-            .replace('{{TOTAL_COEFF}}', String(totalCoeff))
-            .replace('{{TOTAL_POINTS}}', totalPoints.toFixed(2))
-            .replace('{{RANK_TEXT}}', `${report.rank}e`)
-            .replace('{{RANK}}', `${report.rank}e`)
-            .replace('{{DECISION}}', report.generalAverage >= 10 ? 'Admis' : 'Échoué');
+          <div class="summary">
+            <div>
+              <div class="summary-title">Moyenne Générale</div>
+              <div style="font-size: 12px; opacity: 0.8">Résultat global du trimestre</div>
+            </div>
+            <div class="summary-value">${report.generalAverage.toFixed(2)} / 10</div>
+          </div>
 
-        const { uri } = await printToFileAsync({ html });
+          <div class="footer">
+            <div class="signature">L'Enseignant</div>
+            <div class="signature">Le Directeur</div>
+            <div class="signature">Parent / Tuteur</div>
+          </div>
+        </body>
+      </html>
+    `;
 
-        return uri;
+        try {
+            const { uri } = await Print.printToFileAsync({ html });
+            await Sharing.shareAsync(uri);
+        } catch (error) {
+            console.error('Error generating PDF:', error);
+            throw error;
+        }
     },
-
-    sharePDF: async (uri: string) => {
-        await shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
-    }
 };

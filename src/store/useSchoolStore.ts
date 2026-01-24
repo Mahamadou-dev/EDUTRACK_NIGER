@@ -1,42 +1,44 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Teacher } from '@/db/schema';
 
 interface SchoolState {
-    schoolName: string;
-    teacherName: string;
-    currentClassId: number | null;
+    teacher: Teacher | null;
     isAuthenticated: boolean;
+    currentClassId: number | null; // For UI navigation state
 
-    setSchoolName: (name: string) => void;
-    setTeacherName: (name: string) => void;
+    setTeacher: (teacher: Teacher) => void;
+    setAuthenticated: (value: boolean) => void;
+    updateTeacher: (updates: Partial<Teacher>) => void;
     setCurrentClassId: (id: number | null) => void;
-    login: () => void;
+    login: (teacher: Teacher) => void;
     logout: () => void;
 }
 
 export const useSchoolStore = create<SchoolState>()(
     persist(
         (set) => ({
-            schoolName: 'C.E.S EXCELLENCE',
-            teacherName: 'M. Enseignant',
-            currentClassId: null,
+            teacher: null,
             isAuthenticated: false,
+            currentClassId: null,
 
-            setSchoolName: (name) => set({ schoolName: name }),
-            setTeacherName: (name) => set({ teacherName: name }),
+            setTeacher: (teacher) => set({ teacher }),
+            setAuthenticated: (value) => set({ isAuthenticated: value }),
+            updateTeacher: (updates) => set((state) => ({
+                teacher: state.teacher ? { ...state.teacher, ...updates } : null
+            })),
             setCurrentClassId: (id) => set({ currentClassId: id }),
-            login: () => set({ isAuthenticated: true }),
-            logout: () => set({ isAuthenticated: false }),
+            login: (teacher) => set({ teacher, isAuthenticated: true }),
+            logout: () => set({ teacher: null, isAuthenticated: false, currentClassId: null }),
         }),
         {
-            name: 'school-storage',
+            name: 'edutrack-storage',
             storage: createJSONStorage(() => AsyncStorage),
             partialize: (state) => ({
-                schoolName: state.schoolName,
-                teacherName: state.teacherName,
+                teacher: state.teacher,
                 isAuthenticated: state.isAuthenticated
-            }), // Only persist these
+            }),
         }
     )
 );

@@ -1,74 +1,95 @@
-import { Grade, Subject, Student } from "../db/schema";
+import { Grade, Subject } from "../db/schema";
+
+export interface SubjectAverage {
+  subjectId: number;
+  subjectName: string;
+  average: number;
+  coefficient: number;
+  totalPoints: number;
+  maxPoints: number;
+}
 
 export interface StudentReport {
   studentId: number;
-  subjectAverages: Record<number, number>;
+  studentName: string;
+  subjectAverages: { [key: number]: number };
+  details: SubjectAverage[];
   generalAverage: number;
-  rank?: number;
+  totalPoints: number;
+  totalCoefficients: number;
+  trimester: number;
 }
 
 export const GradeCalculator = {
-  calculateSubjectAverage: (grades: Grade[]): number => {
-    if (grades.length === 0) return 0;
-
-    const sum = grades.reduce((acc, g) => acc + g.value, 0);
-    return parseFloat((sum / grades.length).toFixed(2));
-  },
-
-  calculateTrimesterAverage: (
-    subjectAverages: Record<number, number>,
-    subjects: Subject[]
-  ): number => {
-    let totalPoints = 0;
-    let totalCoeff = 0;
-
-    subjects.forEach((s) => {
-      const avg = subjectAverages[s.id] || 0;
-      totalPoints += avg * s.coefficient;
-      totalCoeff += s.coefficient;
-    });
-
-    if (totalCoeff === 0) return 0;
-
-    return parseFloat((totalPoints / totalCoeff).toFixed(2));
-  },
-
-  generateClassRanking: (
-    students: Student[],
-    allGrades: Grade[],
+  calculateTrimesterReport: (
+    studentId: number,
+    studentName: string,
+    grades: Grade[],
     subjects: Subject[],
     trimester: number
-  ): StudentReport[] => {
-    const reports: StudentReport[] = students.map((student) => {
-      const studentGrades = allGrades.filter(
-        (g) => g.studentId === student.id && g.trimester === trimester
+  ): StudentReport => {
+    const trimesterGrades = grades.filter((g) => g.trimester === trimester && g.studentId === studentId);
+    const details: SubjectAverage[] = [];
+    let totalPoints = 0;
+    let totalCoefficients = 0;
+    const subjectAveragesMap: { [key: number]: number } = {};
+
+    subjects.forEach((subject) => {
+      const subjectGrades = trimesterGrades.filter(
+        (g) => g.subjectId === subject.id
       );
 
-      const subjectAverages: Record<number, number> = {};
-      subjects.forEach((sub) => {
-        const g = studentGrades.filter((gr) => gr.subjectId === sub.id);
-        subjectAverages[sub.id] =
-          GradeCalculator.calculateSubjectAverage(g);
-      });
+      if (subjectGrades.length > 0) {
+        const sumOn10 = subjectGrades.reduce((acc: number, g: Grade) => acc + (g.value / g.maxLevel) * 10, 0);
+        const avgOn10 = sumOn10 / subjectGrades.length;
 
-      const generalAverage = GradeCalculator.calculateTrimesterAverage(
-        subjectAverages,
-        subjects
-      );
+        const weightedPoints = avgOn10 * subject.coefficient;
 
-      return {
-        studentId: student.id,
-        subjectAverages,
-        generalAverage,
-      };
+        details.push({
+          subjectId: subject.id,
+          subjectName: subject.name,
+          average: avgOn10,
+          coefficient: subject.coefficient,
+          totalPoints: weightedPoints,
+          maxPoints: 10 * subject.coefficient
+        });
+
+        subjectAveragesMap[subject.id] = avgOn10;
+        totalPoints += weightedPoints;
+        totalCoefficients += subject.coefficient;
+      }
     });
 
-    reports.sort((a, b) => b.generalAverage - a.generalAverage);
+    const generalAverage = totalCoefficients > 0 ? totalPoints / totalCoefficients : 0;
 
-    reports.forEach((r, i) => {
-      r.rank = i + 1;
-    });
-
-    return reports;
+    return {
+      studentId,
+      studentName,
+      subjectAverages: subjectAveragesMap,
+      details,
+      generalAverage,
+      totalPoints,
+      totalCoefficients,
+      trimester,
+    };
   },
+
+  calculateSubjectAverage: (grades: Grade[]): number => {
+    if (grades.length === 0) return 0;
+    const sumOn10 = grades.reduce((acc: number, g: Grade) => acc + (g.value / g.maxLevel) * 10, 0);
+    return sumOn10 / grades.length;
+  },
+
+  calculateTrimesterAverage: (subjectAverages: Record<number, number>, subjects: any[]): number => {
+    let totalPoints = 0;
+    let totalCoeffs = 0;
+    subjects.forEach(s => {
+      const avg = subjectAverages[s.id];
+      if (avg !== undefined) {
+        totalPoints += avg * s.coefficient;
+        totalCoeffs += s.coefficient;
+      }
+    });
+    return totalCoeffs > 0 ? totalPoints / totalCoeffs : 0;
+  }
 };
